@@ -1,4 +1,4 @@
-<img src="mac/icon-source.png" width="96" align="right" alt="">
+<p align="center"><img src="mac/icon-source.png" width="128" alt=""></p>
 
 # FireGlider for Mac
 
