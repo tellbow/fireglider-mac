@@ -55,6 +55,24 @@ mac/fireglider script-restore file.bin   # dry run; add --write to program it
 Other A4Tech-based mice with the same protocol (product IDs `9030`, `90b0`, `9033`, `9066`, `9062`, `9077`, `054f`,
 `90a0`, `8090`) are recognised but untested. Flash writes are limited to the address range seen on the FireGlider.
 
+## Ideas for future improvements
+
+- **Menu bar mode and launch at login**, so Mac-side remapping is always on without a window in the Dock.
+- **Remap only the FireGlider**: the event tap currently affects every mouse; filter by device via IOHIDManager.
+- **Per-app mappings**: different button actions per frontmost app, switched automatically.
+- **Hold-for-precision DPI**: drop to a low DPI level while a button is held, restore on release.
+- **Click-chatter filter**: detect and suppress the double clicks worn switches produce (a known weak spot of
+  this mouse family).
+- **Profiles**: save, load and share button programs as files, and use the mouse's 5 mode tables as on-mouse
+  profiles.
+- **Macro editor**: key sequences with delays and short text snippets, stored in flash.
+- **App-only buttons**: map a button to the mouse's vendor report, which the system ignores, and let the app run a
+  Shortcut or script from it (push-to-talk, window tiling).
+- **Separate X/Y DPI** per level (the flash table already stores both axes).
+- **Universal, notarized releases**: Intel build and Developer ID signing, so Gatekeeper doesn't block the first
+  launch.
+- **More models**: verify the other A4Tech product IDs and their flash layout before enabling flash writes for them.
+
 ## Releases
 
 Every push builds a DMG in GitHub Actions (artifact on the run). Pushing a tag such as `v0.2.0` also creates a
