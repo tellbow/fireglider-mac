@@ -2,9 +2,9 @@
 
 # FireGlider for Mac
 
-A macOS app and command-line tool for the **Sharkoon FireGlider** gaming mouse (USB `09da:9090`, an A4Tech X7-family
-mouse). Sharkoon only ships a Windows editor; this replaces it on the Mac. The protocol was worked out from that
-editor; see [`mac/PROTOCOL.md`](mac/PROTOCOL.md).
+A macOS app and a command-line tool for macOS and Linux for the **Sharkoon FireGlider** gaming mouse
+(USB `09da:9090`, an A4Tech X7-family mouse). Sharkoon only ships a Windows editor; this replaces it. The protocol was
+worked out from that editor; see [`mac/PROTOCOL.md`](mac/PROTOCOL.md).
 
 Not affiliated with Sharkoon or A4Tech.
 
@@ -47,16 +47,54 @@ open mac/FireGlider.app
 The app asks for Accessibility access (needed for remapping on the Mac and for recording shortcuts). `build.sh` signs
 with your Apple Development certificate if you have one, so the permission survives rebuilds.
 
-## Command line
+## Command line (macOS and Linux)
 
 ```sh
-mac/fireglider info                      # report rate, DPI level, raw status
-mac/fireglider rate 1000                 # 125 | 250 | 500 | 1000
-mac/fireglider dpi 3                     # DPI level 0-5
-mac/fireglider buttons                   # dump the button program
-mac/fireglider script-save file.bin      # back up the button program
-mac/fireglider script-restore file.bin   # dry run; add --write to program it
+fireglider info                                  # report rate, DPI level, raw status
+fireglider rate 1000                             # 125 | 250 | 500 | 1000
+fireglider dpi 3                                 # select DPI level 0-5
+fireglider buttons                               # what each button does, and the DPI value of each level
+fireglider button special key:ctrl+c             # dry run: shows the words that would change
+fireglider button special key:ctrl+c --write     # program it into the mouse
+fireglider button dpi media:volume-up --write
+fireglider dpi-values 400,800,1200,1600,2000,3600 --write
+fireglider script-save backup.bin                # back up the button program
+fireglider script-restore backup.bin --write     # put a backup back
 ```
+
+Buttons: `right middle back forward dpi special`. Actions: `left right middle back forward button6 button7 button8
+double-click triple-click dpi-cycle`, `media:play-pause|next|previous|mute|volume-up|volume-down`, and `key:` with any
+key and modifiers (`ctrl shift alt cmd`, where `cmd` is the Windows/Super key on Linux), e.g. `key:f13`,
+`key:alt+up`, `key:ctrl+shift+esc`. `delete` is forward delete, `backspace` is backspace.
+
+Before every write the command line saves the current program as `script-1d00-backup.bin` in the current directory.
+
+## Linux
+
+Only the command-line tool; there is no Linux app. Download `fireglider-<version>-linux-x86_64.tar.gz` (or `arm64`)
+from [Releases](https://github.com/tellbow/fireglider-mac/releases), or build it:
+
+```sh
+sudo apt install libusb-1.0-0-dev pkg-config    # Fedora: libusb1-devel pkgconf
+make && make test
+sudo make install                               # /usr/local/bin/fireglider and the udev rule
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+The udev rule (`linux/70-fireglider.rules`) lets the logged-in user talk to the mouse without `sudo`. Settings stored
+in the mouse need no software at all: configure it once on a Mac or with this tool, and it behaves the same on any
+computer.
+
+## Caveats
+
+- **Linux is untested on real hardware.** The Linux build compiles and passes the flash self-check in CI, but nobody
+  has run it against a FireGlider yet. It uses the same USB requests as on macOS, which Linux should allow while its
+  own mouse driver stays loaded, but that is unverified. Try `fireglider info` and a dry run before any `--write`, and
+  keep the backup it saves. Reports welcome.
+- **Only the FireGlider (`09da:9090`) is verified**, and only on one mouse. See Other models.
+- **Flash writes reprogram the mouse.** They are verified and backed up, and the left button is never touched, but an
+  interrupted write (unplugging mid-write) can leave the button program invalid until you restore a backup.
+- **The Mac app isn't notarized** and is built for Apple silicon only.
 
 ## Other models
 
@@ -83,8 +121,8 @@ Other A4Tech-based mice with the same protocol (product IDs `9030`, `90b0`, `903
 
 ## Releases
 
-Every push builds a DMG in GitHub Actions (artifact on the run). Pushing a tag such as `v0.2.0` also creates a
-GitHub release with the DMG attached.
+Every push builds the DMG and the Linux packages in GitHub Actions (artifacts on the run). Pushing a tag such as
+`v0.2.0` also creates a GitHub release with all of them attached.
 
 ## License
 

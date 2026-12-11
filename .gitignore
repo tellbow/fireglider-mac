@@ -16,3 +16,7 @@ mac/script-*-backup.bin
 # Product photos (Sharkoon's) and release images
 *.jpg
 *.dmg
+
+# Linux build (make)
+/fireglider
+/flash_test

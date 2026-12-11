@@ -1,5 +1,6 @@
 // fireglider: command-line front end for the fg driver. See PROTOCOL.md.
 #include "fg.h"
+#include "flash.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,10 +20,6 @@ static int print_status(int type) {
     return 0;
 }
 
-// Script layout (relative to the base): 5 mode tables of 16 (press, release) word pairs at 0x50 + 0x20 * mode.
-#define MODE_TABLE(m) (0x50 + 0x20 * (m))
-#define SPECIAL_SLOT 6  // the button between left and middle: Trigger007 "Treble-Click" in Default setting.ASC
-
 static int load_script(int *base, unsigned short *img) {
     if (!fg_script_base(base) || !fg_read_words(*base, FG_SCRIPT_WORDS, img)) {
         fprintf(stderr, "%s\n", fg_last_error());
@@ -33,18 +30,22 @@ static int load_script(int *base, unsigned short *img) {
 
 static int save_file(const char *path, const unsigned short *img) {
     FILE *f = fopen(path, "wb");
-    int ok = f && fwrite(img, 2, FG_SCRIPT_WORDS, f) == FG_SCRIPT_WORDS;  // little-endian host, as on every Mac
+    int ok = f && fwrite(img, 2, FG_SCRIPT_WORDS, f) == FG_SCRIPT_WORDS;  // little-endian host (x86, ARM)
     if (f) fclose(f);
     if (!ok) fprintf(stderr, "could not write %s\n", path);
     return ok;
 }
 
-static void print_buttons(const unsigned short *img) {
-    for (int m = 0; m < 5; m++) {
-        printf("mode %d:", m);
-        for (int s = 0; s < 16; s++) printf(" %d=%04x/%04x", s, img[MODE_TABLE(m) + 2 * s], img[MODE_TABLE(m) + 2 * s + 1]);
-        printf("\n");
+static void print_buttons(const fg_program *p) {
+    char buf[64];
+    printf("left     left (fixed)\n");
+    for (int i = 1; i < FG_SLOTS; i++) {
+        fg_action_format(p->act[i], buf, sizeof buf);
+        printf("%-8s %s\n", fg_slot_name(i), buf);
     }
+    printf("dpi levels");
+    for (int i = 0; i < 6; i++) printf(" %d", p->dpi[i]);
+    printf("\n");
 }
 
 // Writes img after saving the current flash image; prints every changed word first.
@@ -69,25 +70,45 @@ static int write_script(int base, const unsigned short *cur, const unsigned shor
     return 0;
 }
 
+static int encode_and_write(int base, const unsigned short *cur, const fg_program *p, int really) {
+    unsigned short img[FG_SCRIPT_WORDS];
+    char err[128];
+    if (!fg_program_encode(p, img, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
+    return write_script(base, cur, img, really);
+}
+
 static int script_cmd(const char *cmd, int argc, char **argv, int a) {
     int base;
     unsigned short cur[FG_SCRIPT_WORDS], img[FG_SCRIPT_WORDS];
     int really = !strcmp(argv[argc - 1], "--write");
     if (!load_script(&base, cur)) return 1;
-    memcpy(img, cur, sizeof img);
+    fg_program p;
+    fg_program_decode(&p, cur);
     if (!strcmp(cmd, "buttons")) {
-        printf("script at %04x\n", base);
-        print_buttons(cur);
+        print_buttons(&p);
         return 0;
     }
-    if (!strcmp(cmd, "script-save") && a + 1 < argc) return !save_file(argv[a + 1], cur);
-    if (!strcmp(cmd, "special-button6")) {
-        for (int m = 0; m < 5; m++) {
-            img[MODE_TABLE(m) + 2 * SPECIAL_SLOT] = 0x2520;      // press button 6 (mask 0x20)
-            img[MODE_TABLE(m) + 2 * SPECIAL_SLOT + 1] = 0x2420;  // release button 6
-        }
-        return write_script(base, cur, img, really);
+    if (!strcmp(cmd, "button") && a + 2 < argc) {
+        int slot = fg_slot_parse(argv[a + 1]);
+        if (slot < 0) { fprintf(stderr, "unknown button %s (right, middle, back, forward, dpi, special)\n", argv[a + 1]); return 1; }
+        if (!fg_action_parse(argv[a + 2], &p.act[slot])) { fprintf(stderr, "unknown action %s\n", argv[a + 2]); return 1; }
+        return encode_and_write(base, cur, &p, really);
     }
+    if (!strcmp(cmd, "dpi-values") && a + 1 < argc) {
+        char *s = argv[a + 1];
+        for (int i = 0; i < 6; i++) {
+            char *end;
+            long v = strtol(s, &end, 10);
+            if (end == s || v < 100 || v > 3600 || (i < 5 && *end != ',') || (i == 5 && *end)) {
+                fprintf(stderr, "give 6 comma-separated values from 100 to 3600, e.g. 600,800,1200,1600,2000,3600\n");
+                return 1;
+            }
+            p.dpi[i] = (int)v;
+            s = end + 1;
+        }
+        return encode_and_write(base, cur, &p, really);
+    }
+    if (!strcmp(cmd, "script-save") && a + 1 < argc) return !save_file(argv[a + 1], cur);
     if (!strcmp(cmd, "script-restore") && a + 1 < argc) {
         FILE *f = fopen(argv[a + 1], "rb");
         int ok = f && fread(img, 2, FG_SCRIPT_WORDS, f) == FG_SCRIPT_WORDS;
@@ -127,14 +148,23 @@ int main(int argc, char **argv) {
         if (!fg_set_dpi_level(type, atoi(argv[a + 1]))) { fprintf(stderr, "%s\n", fg_last_error()); return 1; }
         return print_status(type);
     }
-    if (!strcmp(cmd, "buttons") || !strcmp(cmd, "script-save") || !strcmp(cmd, "special-button6") ||
+    if (!strcmp(cmd, "buttons") || !strcmp(cmd, "button") || !strcmp(cmd, "dpi-values") || !strcmp(cmd, "script-save") ||
         !strcmp(cmd, "script-restore")) {
         if (type != 3 && type != 4) { fprintf(stderr, "button programs are only known for types 3 and 4\n"); return 1; }
         int rc = script_cmd(cmd, argc, argv, a);
         if (rc != 2) return rc;
     }
 usage:
-    fprintf(stderr, "usage: fireglider [--type 3|4|5] list | info | rate <125|250|500|1000> | dpi <0-5>\n"
-                    "       fireglider buttons | script-save <file> | special-button6 [--write] | script-restore <file> [--write]\n");
+    fprintf(stderr,
+            "usage: fireglider [--type 3|4|5] <command>\n"
+            "  list | info | rate <125|250|500|1000> | dpi <0-5>\n"
+            "  buttons                               show what each button does\n"
+            "  button <which> <action> [--write]     which: right middle back forward dpi special\n"
+            "      action: left right middle back forward button6 button7 button8 double-click triple-click\n"
+            "              dpi-cycle media:<play-pause|next|previous|mute|volume-up|volume-down>\n"
+            "              key:<combo>, e.g. key:f13 key:ctrl+c key:cmd+shift+4 key:alt+up\n"
+            "  dpi-values <6 values> [--write]       e.g. 600,800,1200,1600,2000,3600\n"
+            "  script-save <file> | script-restore <file> [--write]\n"
+            "Without --write, flash commands only show what would change.\n");
     return 2;
 }

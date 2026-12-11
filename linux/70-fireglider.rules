@@ -1,0 +1,3 @@
+# Lets the logged-in user reach A4Tech-family mice (Sharkoon FireGlider = 09da:9090) over USB without root.
+# Install: sudo cp 70-fireglider.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="09da", TAG+="uaccess"

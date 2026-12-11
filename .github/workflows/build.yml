@@ -9,8 +9,6 @@ on:
 jobs:
   dmg:
     runs-on: macos-15  # Apple silicon
-    permissions:
-      contents: write  # for the release on tags
     steps:
       - uses: actions/checkout@v4
 
@@ -44,8 +42,49 @@ jobs:
           name: ${{ env.DMG }}
           path: ${{ env.DMG }}
 
+  linux:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libusb
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libusb-1.0-0-dev pkg-config
+
+      - name: Build and self-check
+        run: make CFLAGS="-O2 -Wall -Wextra -Werror" && make test
+
+      - name: Package
+        run: |
+          name="fireglider-${GITHUB_REF_NAME//\//-}-linux-${{ matrix.arch }}"
+          mkdir "$name"
+          cp fireglider linux/70-fireglider.rules LICENSE "$name/"
+          tar czf "$name.tar.gz" "$name"
+          echo "TGZ=$name.tar.gz" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.TGZ }}
+          path: ${{ env.TGZ }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [dmg, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
       - name: Release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$DMG" --title "FireGlider $GITHUB_REF_NAME" --generate-notes
+        run: >
+          gh release create "$GITHUB_REF_NAME" *.dmg *.tar.gz -R "$GITHUB_REPOSITORY"
+          --title "FireGlider $GITHUB_REF_NAME" --generate-notes

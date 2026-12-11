@@ -11,7 +11,8 @@ MIN_MACOS=14.0
 export MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS
 
 clang -O2 -Wall -Wextra $USB_CFLAGS -c fg.c -o build/fg.o
-clang -O2 -Wall -Wextra build/fg.o fireglider.c $USB_LIBS -o fireglider
+clang -O2 -Wall -Wextra flash.c flash_test.c -o build/flash_test_c && ./build/flash_test_c
+clang -O2 -Wall -Wextra build/fg.o flash.c fireglider.c $USB_LIBS -o fireglider
 
 APP=FireGlider.app
 rm -rf "$APP"
