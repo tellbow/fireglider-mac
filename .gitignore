@@ -1,0 +1,18 @@
+# Sharkoon's Windows software: not ours to publish
+*.zip
+extracted/
+
+# Build output
+mac/build/
+mac/fireglider
+mac/FireGlider.app/
+
+# Full flash dump: contains the mouse's firmware. The factory button program (script-1d00-original.bin) stays.
+mac/backup/flash-*.txt
+mac/script-*-backup.bin
+
+.DS_Store
+
+# Product photos (Sharkoon's) and release images
+*.jpg
+*.dmg

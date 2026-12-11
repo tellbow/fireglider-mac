@@ -1,0 +1,51 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  dmg:
+    runs-on: macos-15  # Apple silicon
+    permissions:
+      contents: write  # for the release on tags
+    steps:
+      - uses: actions/checkout@v4
+
+      # Homebrew's libusb targets the runner's macOS; build it for the app's minimum instead (linked statically).
+      - name: Build libusb for macOS 14
+        run: |
+          brew install pkgconf
+          curl -fsSL https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2 | tar xj
+          cd libusb-1.0.30
+          MACOSX_DEPLOYMENT_TARGET=14.0 ./configure --prefix="$RUNNER_TEMP/libusb" --disable-shared --quiet
+          make -j4 install > /dev/null
+          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/libusb/lib/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Build (runs the flash encoder self-check)
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
+          mac/build.sh
+
+      - name: Make DMG
+        run: |
+          name="FireGlider-${GITHUB_REF_NAME//\//-}"
+          mkdir dmg
+          cp -R mac/FireGlider.app dmg/
+          cp mac/fireglider dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname FireGlider -srcfolder dmg -format UDZO -ov "$name.dmg"
+          echo "DMG=$name.dmg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.DMG }}
+          path: ${{ env.DMG }}
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$DMG" --title "FireGlider $GITHUB_REF_NAME" --generate-notes
