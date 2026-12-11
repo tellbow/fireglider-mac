@@ -1,3 +1,5 @@
+<img src="mac/icon-source.png" width="96" align="right" alt="">
+
 # FireGlider for Mac
 
 A macOS app and command-line tool for the **Sharkoon FireGlider** gaming mouse (USB `09da:9090`, an A4Tech X7-family
@@ -5,6 +7,12 @@ mouse). Sharkoon only ships a Windows editor; this replaces it on the Mac. The p
 editor; see [`mac/PROTOCOL.md`](mac/PROTOCOL.md).
 
 Not affiliated with Sharkoon or A4Tech.
+
+## Screenshots
+
+| Buttons on this Mac | DPI & Report Rate | Mouse Memory |
+|---|---|---|
+| ![Buttons on this Mac](docs/mac.png) | ![DPI and report rate](docs/sensor.png) | ![Mouse memory](docs/memory.png) |
 
 ## What it does
 
